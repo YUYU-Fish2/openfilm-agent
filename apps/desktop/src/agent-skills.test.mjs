@@ -215,6 +215,64 @@ test("the person's own MCP servers, as each agent keeps them, never its maker's"
   assert.deepEqual(codexServers('[mcp_servers.a]\ncommand = "x"\n[mcp_servers.a.env]\ncommand = "not this"\n').map((s) => s.config), [{ command: 'x' }], 'a server\'s own tables are not servers');
 });
 
+test("Codex on Windows: built-in Store and runtime MCP servers stay on; personal servers are still filtered", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'of-codex-win-mcp-'));
+  const home = join(root, 'home'), project = join(root, 'project'), dataDir = join(root, 'data');
+  mkdirSync(join(home, '.codex'), { recursive: true });
+  mkdirSync(project, { recursive: true });
+  writeFileSync(join(home, '.codex', 'config.toml'), [
+    '[mcp_servers.node_repl]',
+    String.raw`command = 'C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.14179.0_x64__2p2nqsd0c76g0\app\resources\cua_node\bin\node_repl.exe'`,
+    '[mcp_servers.codex_arm]',
+    String.raw`command = "\\\\?\\C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1220.1.0_arm64__2p2nqsd0c76g0\\app\\resources\\cua_node\\bin\\node_repl.exe"`,
+    '[mcp_servers.chatgpt_win]',
+    String.raw`command = 'D:\WindowsApps\OpenAI.ChatGPT_1.2.3.4_x64__2p2nqsd0c76g0\app\mcp.exe'`,
+    '[mcp_servers.dot_codex]',
+    String.raw`command = 'C:\Users\me\.codex\bin\helper.exe'`,
+    '[mcp_servers.runtime_win]',
+    String.raw`command = 'C:\Users\me\.cache\codex-runtimes\codex-primary-runtime\server.exe'`,
+    '[mcp_servers.runtime_linux]',
+    'command = "/home/me/.cache/codex-runtimes/bin/server"',
+    '[mcp_servers.magpie]',
+    'url = "http://127.0.0.1:3425/mcp/magpie/hub/codex"',
+    '[mcp_servers.remote_dot_codex]',
+    'url = "https://example.org/.codex/mcp"',
+    '[mcp_servers.remote_runtime]',
+    'url = "https://codex-runtimes.example.org/mcp"',
+    '[mcp_servers.remote_runtime_path]',
+    'url = "https://example.org/codex-runtimes/mcp"',
+    '[mcp_servers.user_node_repl]',
+    String.raw`command = 'C:\Tools\node_repl.exe'`,
+    '[mcp_servers.other_store]',
+    String.raw`command = 'C:\Program Files\WindowsApps\OtherVendor.Tool_1.0.0.0_x64__abc123\node_repl.exe'`,
+    '[mcp_servers.fake_store_nested]',
+    String.raw`command = 'D:\test\WindowsApps\OpenAI.Codex_26.1218.14179.0_x64__2p2nqsd0c76g0\tool.exe'`,
+    '[mcp_servers.fake_store_version]',
+    String.raw`command = 'C:\Program Files\WindowsApps\OpenAI.Codex_fake__abc\tool.exe'`,
+    '[mcp_servers.similar_runtime_dir]',
+    String.raw`command = 'C:\Tools\my-codex-runtimes-tool\server.exe'`,
+    '[mcp_servers.runtime_suffix_dir]',
+    'command = "/opt/codex-runtimes-other/server"',
+  ].join('\r\n'));
+
+  const expected = [
+    'fake_store_nested', 'fake_store_version', 'magpie', 'other_store',
+    'remote_dot_codex', 'remote_runtime', 'remote_runtime_path',
+    'runtime_suffix_dir', 'similar_runtime_dir', 'user_node_repl',
+  ];
+  assert.deepEqual(ownMcpServers('codex', { home }).map((s) => s.name), expected);
+
+  const s = await sessionSkills('codex', { cwd: project, home, dataDir, mcpAllowed: ['magpie'] });
+  for (const builtin of ['node_repl', 'codex_arm', 'chatgpt_win', 'dot_codex', 'runtime_win', 'runtime_linux']) {
+    assert.ok(!(`mcp_servers.${builtin}.enabled` in s.codexConfig), `${builtin} stays enabled`);
+    assert.ok(!s.log.mcpHidden.includes(builtin), `${builtin} is not hidden`);
+  }
+  assert.ok(!('mcp_servers.magpie.enabled' in s.codexConfig), 'allowed personal server stays enabled');
+  for (const hidden of expected.filter((name) => name !== 'magpie')) {
+    assert.equal(s.codexConfig[`mcp_servers.${hidden}.enabled`], false, `${hidden} is turned off by default`);
+  }
+});
+
 test('the record of skills and MCP servers let in', () => {
   const dir = mkdtempSync(join(tmpdir(), 'of-skill-store-'));
   const store = skillStore(dir);

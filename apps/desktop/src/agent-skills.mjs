@@ -173,7 +173,7 @@ export function codexServers(toml) {
 }
 
 /* a server Codex's own apps (Codex, ChatGPT) put in its configuration, or that runs from its own folders: its maker's */
-const OPENAI_SERVER = /(?:^|\/)(?:Codex|ChatGPT)[^/]*\.app(?:\/|$)|\/\.codex\/|codex-runtimes/i;
+const OPENAI_SERVER = /(?:^|[\\/])(?:Codex|ChatGPT)[^\\/]*\.app(?:[\\/]|$)|^(?:\\\\\?\\)?[a-z]:[\\/](?:Program Files[\\/])?WindowsApps[\\/]OpenAI\.(?:Codex|ChatGPT)_\d+(?:\.\d+){3}_(?:x64|arm64|x86|neutral)__[0-9a-z]+(?:[\\/]|$)|[\\/]\.codex[\\/]|(?:^|[\\/])codex-runtimes(?:[\\/]|$)/i;
 
 /**
  * The MCP servers the person added to an agent themselves (not its maker's), as its settings have them for the
@@ -192,7 +192,7 @@ export function ownMcpServers(agent, { cwd = '', env = {}, home = homedir() } = 
     case 'codex': {
       let toml = '';
       try { toml = readFileSync(join(env.CODEX_HOME || join(home, '.codex'), 'config.toml'), 'utf8'); } catch { /* none */ }
-      found = codexServers(toml).filter((s) => !OPENAI_SERVER.test(`${s.config.command ?? ''} ${s.config.url ?? ''}`)).map((s) => [s.name, s.config]);
+      found = codexServers(toml).filter((s) => !OPENAI_SERVER.test(s.config.command ?? '')).map((s) => [s.name, s.config]);
       break;
     }
     case 'opencode': {
